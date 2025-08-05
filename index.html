@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tenis Kulübü Rezervasyon Sistemi</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+
+<script>
+  // Firebase konfigürasyonu
+  const firebaseConfig = {
+    apiKey: "AIzaSyBUGvYnnhHokHZQ92l7fAZ0WzFa1nGMJF4",
+    authDomain: "ondo-kort-takip-deneme.firebaseapp.com",
+    databaseURL: "https://ondo-kort-takip-deneme-default-rtdb.firebaseio.com",
+    projectId: "ondo-kort-takip-deneme",
+    storageBucket: "ondo-kort-takip-deneme.firebasestorage.app",
+    messagingSenderId: "763428349563",
+    appId: "1:763428349563:web:95e7851140045e1215a4de"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const database = firebase.database();
+  const auth = firebase.auth();
+
+  // Admin bilgileri
+  const ADMIN_CREDENTIALS = {
+    email: "admin@teniskulubu.com",
+    password: "tenis12345!"
+  };
+</script>
+
+<style>
+  .empty-slot { background-color: #d1fae5; cursor: pointer; }
+  .booked-slot { background-color: #fee2e2; }
+  .lesson-slot { background-color: #bfdbfe; }
+  .modal-bg { background-color: rgba(0,0,0,0.5); }
+  #mainMenu { transition: all 0.3s ease; }
+</style>
+</head>
+
+<body class="bg-gray-50 min-h-screen flex flex-col">
+<!-- ANA MENÜ -->
+<div id="mainMenu" class="container mx-auto px-4 py-8 flex-grow flex flex-col items-center justify-center">
+  <div class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md text-center">
+    <h1 class="text-3xl font-bold text-indigo-800 mb-6">Tenis Kulübü</h1>
+    <img src="https://cdn-icons-png.flaticon.com/512/5025/5025271.png" alt="Tenis Raketi" class="w-32 h-32 mx-auto mb-6">
+    <button id="viewReservations" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition w-full mb-4">
+      Rezervasyonları Görüntüle
+    </button>
+    <button id="adminLoginBtn" class="bg-gray-200 text-gray-800 px-6 py-3 rounded-lg hover:bg-gray-300 transition w-full">
+      Yönetici Girişi
+    </button>
+  </div>
+</div>
+
+<!-- REZERVASYON EKRANI (Başlangıçta gizli) -->
+<div id="reservationScreen" class="container mx-auto px-4 py-8 flex-grow hidden">
+  <header class="flex justify-between items-center mb-8">
+    <h1 class="text-3xl font-bold text-indigo-800">Tenis Kortları</h1>
+    <button id="backToMenu" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition">
+      ← Menüye Dön
+    </button>
+  </header>
+
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <!-- 1. Kort -->
+    <div class="bg-white p-4 rounded shadow overflow-auto">
+      <h2 class="text-xl font-bold mb-4 text-center text-indigo-800">1. Kort</h2>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="bg-gray-200">
+            <th class="border p-2 w-28">Saat</th>
+            <th class="border p-2">Pzt</th>
+            <th class="border p-2">Sal</th>
+            <th class="border p-2">Çar</th>
+            <th class="border p-2">Per</th>
+            <th class="border p-2">Cum</th>
+            <th class="border p-2">Cmt</th>
+            <th class="border p-2">Paz</th>
+          </tr>
+        </thead>
+        <tbody id="kort1Table"></tbody>
+      </table>
+    </div>
+
+    <!-- 2. Kort -->
+    <div class="bg-white p-4 rounded shadow overflow-auto">
+      <h2 class="text-xl font-bold mb-4 text-center text-indigo-800">2. Kort</h2>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="bg-gray-200">
+            <th class="border p-2 w-28">Saat</th>
+            <th class="border p-2">Pzt</th>
+            <th class="border p-2">Sal</th>
+            <th class="border p-2">Çar</th>
+            <th class="border p-2">Per</th>
+            <th class="border p-2">Cum</th>
+            <th class="border p-2">Cmt</th>
+            <th class="border p-2">Paz</th>
+          </tr>
+        </thead>
+        <tbody id="kort2Table"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- YÖNETİCİ PANELİ (Başlangıçta gizli) -->
+<div id="adminPanel" class="container mx-auto px-4 py-8 flex-grow hidden">
+  <header class="flex justify-between items-center mb-8">
+    <h1 class="text-3xl font-bold text-indigo-800">Yönetici Paneli</h1>
+    <div>
+      <button id="backToReservations" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition mr-2">
+        ← Rezervasyonlar
+      </button>
+      <button id="logoutBtn" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition">
+        Çıkış Yap
+      </button>
+    </div>
+  </header>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+    <!-- Ders Ekle -->
+    <div class="bg-white p-4 rounded shadow">
+      <h3 class="font-semibold mb-2">Ders Saati Ekle</h3>
+      <div class="flex gap-2 mb-2">
+        <select id="lessonKort" class="border p-2 rounded w-24">
+          <option value="1">1. Kort</option>
+          <option value="2">2. Kort</option>
+        </select>
+        <select id="lessonDay" class="border p-2 rounded w-28">
+          <option value="0">Pazartesi</option>
+          <option value="1">Salı</option>
+          <option value="2">Çarşamba</option>
+          <option value="3">Perşembe</option>
+          <option value="4">Cuma</option>
+          <option value="5">Cumartesi</option>
+          <option value="6">Pazar</option>
+        </select>
+        <select id="lessonTime" class="border p-2 rounded w-24"></select>
+      </div>
+      <button id="addLesson" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition w-full">Ders Ekle</button>
+    </div>
+
+    <!-- Ders Sil -->
+    <div class="bg-white p-4 rounded shadow">
+      <h3 class="font-semibold mb-2">Ders Saati Sil</h3>
+      <div class="flex gap-2 mb-2">
+        <select id="removeLessonKort" class="border p-2 rounded w-24">
+          <option value="1">1. Kort</option>
+          <option value="2">2. Kort</option>
+        </select>
+        <select id="removeLessonDay" class="border p-2 rounded w-28">
+          <option value="0">Pazartesi</option>
+          <option value="1">Salı</option>
+          <option value="2">Çarşamba</option>
+          <option value="3">Perşembe</option>
+          <option value="4">Cuma</option>
+          <option value="5">Cumartesi</option>
+          <option value="6">Pazar</option>
+        </select>
+        <select id="removeLessonTime" class="border p-2 rounded w-24"></select>
+      </div>
+      <button id="removeLesson" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition w-full">Ders Sil</button>
+    </div>
+
+    <!-- Haftalık İşlemler -->
+    <div class="bg-white p-4 rounded shadow">
+      <h3 class="font-semibold mb-2">Haftalık İşlemler</h3>
+      <button id="resetWeek" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition w-full mb-2">
+        Rezervasyonları Sıfırla
+      </button>
+      <p class="text-xs text-gray-500">Ders saatlerini etkilemez</p>
+    </div>
+  </div>
+
+  <!-- Rezervasyon Tabloları -->
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-white p-4 rounded shadow overflow-auto">
+      <h2 class="text-xl font-bold mb-4 text-center text-indigo-800">1. Kort</h2>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="bg-gray-200">
+            <th class="border p-2 w-28">Saat</th>
+            <th class="border p-2">Pzt</th>
+            <th class="border p-2">Sal</th>
+            <th class="border p-2">Çar</th>
+            <th class="border p-2">Per</th>
+            <th class="border p-2">Cum</th>
+            <th class="border p-2">Cmt</th>
+            <th class="border p-2">Paz</th>
+          </tr>
+        </thead>
+        <tbody id="adminKort1Table"></tbody>
+      </table>
+    </div>
+
+    <div class="bg-white p-4 rounded shadow overflow-auto">
+      <h2 class="text-xl font-bold mb-4 text-center text-indigo-800">2. Kort</h2>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="bg-gray-200">
+            <th class="border p-2 w-28">Saat</th>
+            <th class="border p-2">Pzt</th>
+            <th class="border p-2">Sal</th>
+            <th class="border p-2">Çar</th>
+            <th class="border p-2">Per</th>
+            <th class="border p-2">Cum</th>
+            <th class="border p-2">Cmt</th>
+            <th class="border p-2">Paz</th>
+          </tr>
+        </thead>
+        <tbody id="adminKort2Table"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- GİRİŞ MODALI -->
+<div id="loginModal" class="fixed inset-0 modal-bg hidden items-center justify-center z-50">
+  <div class="bg-white rounded-lg p-6 w-96 shadow-lg">
+    <h2 class="text-2xl font-bold mb-4 text-indigo-800">Yönetici Girişi</h2>
+    <label for="username" class="block mb-1 font-semibold">Email</label>
+    <input type="text" id="username" class="w-full border p-2 rounded mb-4" placeholder="admin@teniskulubu.com" />
+    <label for="password" class="block mb-1 font-semibold">Şifre</label>
+    <input type="password" id="password" class="w-full border p-2 rounded mb-6" placeholder="Şifreniz" />
+    <div class="flex justify-end gap-2">
+      <button id="cancelLogin" class="px-4 py-2 border rounded hover:bg-gray-100">İptal</button>
+      <button id="confirmLogin" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">Giriş Yap</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Veri yapısı
+  let reservations = {
+    kort1: Array(7).fill(null).map(() => Array(13).fill(0)),
+    kort2: Array(7).fill(null).map(() => Array(13).fill(0))
+  };
+
+  const days = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+  // DOM elementleri
+  const mainMenu = document.getElementById('mainMenu');
+  const reservationScreen = document.getElementById('reservationScreen');
+  const adminPanel = document.getElementById('adminPanel');
+  const loginModal = document.getElementById('loginModal');
+  
+  // Butonlar
+  const viewReservationsBtn = document.getElementById('viewReservations');
+  const adminLoginBtn = document.getElementById('adminLoginBtn');
+  const backToMenuBtn = document.getElementById('backToMenu');
+  const backToReservationsBtn = document.getElementById('backToReservations');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const cancelLoginBtn = document.getElementById('cancelLogin');
+  const confirmLoginBtn = document.getElementById('confirmLogin');
+
+  // Veri yükleme/kaydetme
+  function loadReservations() {
+    database.ref('reservations').on('value', (snapshot) => {
+      if (snapshot.exists()) {
+        reservations = snapshot.val();
+        generateTables();
+      }
+    });
+  }
+
+  function saveReservations() {
+    database.ref('reservations').set(reservations)
+      .catch(error => console.error("Kayıt hatası:", error));
+  }
+
+  // Ekran geçişleri
+  function showScreen(screen) {
+    mainMenu.classList.add('hidden');
+    reservationScreen.classList.add('hidden');
+    adminPanel.classList.add('hidden');
+    
+    if (screen === 'main') mainMenu.classList.remove('hidden');
+    if (screen === 'reservations') reservationScreen.classList.remove('hidden');
+    if (screen === 'admin') adminPanel.classList.remove('hidden');
+  }
+
+  // Tablo oluşturma
+  function generateTables() {
+    generateTable('kort1Table', 1);
+    generateTable('kort2Table', 2);
+    generateTable('adminKort1Table', 1, true);
+    generateTable('adminKort2Table', 2, true);
+  }
+
+  function generateTable(tableId, kortNo, isAdmin = false) {
+    const table = document.getElementById(tableId);
+    table.innerHTML = '';
+
+    for (let hour = 8; hour <= 20; hour++) {
+      const row = document.createElement('tr');
+      const timeCell = document.createElement('td');
+      timeCell.className = 'border p-2 font-medium whitespace-nowrap';
+      timeCell.textContent = `${hour}:00 - ${hour + 1}:00`;
+      row.appendChild(timeCell);
+
+      for (let day = 0; day < 7; day++) {
+        const cell = document.createElement('td');
+        cell.className = 'border p-2 text-center';
+        cell.dataset.kort = kortNo;
+        cell.dataset.day = day;
+        cell.dataset.hour = hour;
+
+        const status = reservations[`kort${kortNo}`][day][hour - 8];
+        if (status === 0) {
+          cell.classList.add('empty-slot');
+          cell.textContent = 'Boş';
+          if (isAdmin) {
+            cell.onclick = () => adminBookSlot(kortNo, day, hour);
+          } else {
+            cell.onclick = () => showBookingInfo(kortNo, day, hour);
+          }
+        } else if (status === 1) {
+          cell.classList.add('booked-slot');
+          cell.textContent = 'Dolu';
+          if (isAdmin) {
+            cell.onclick = () => cancelBooking(kortNo, day, hour);
+          }
+        } else if (status === 2) {
+          cell.classList.add('lesson-slot');
+          cell.textContent = 'Ders';
+        }
+        row.appendChild(cell);
+      }
+      table.appendChild(row);
+    }
+  }
+
+  // Rezervasyon işlemleri
+  function showBookingInfo(kortNo, day, hour) {
+    alert(`Rezervasyon için lütfen kulüp yönetimiyle iletişime geçin:\n\n${kortNo}. Kort - ${days[day]} ${hour}:00-${hour + 1}:00\n\nTel: 0555 555 55 55`);
+  }
+
+  function adminBookSlot(kortNo, day, hour) {
+    if (confirm(`${kortNo}. Kort - ${days[day]} ${hour}:00-${hour + 1}:00 rezerve edilsin mi?`)) {
+      reservations[`kort${kortNo}`][day][hour - 8] = 1;
+      saveReservations();
+    }
+  }
+
+  function cancelBooking(kortNo, day, hour) {
+    if (confirm(`${kortNo}. Kort - ${days[day]} ${hour}:00-${hour + 1}:00 rezervasyonu iptal edilsin mi?`)) {
+      reservations[`kort${kortNo}`][day][hour - 8] = 0;
+      saveReservations();
+    }
+  }
+
+  // Ders yönetimi
+  document.getElementById('addLesson').addEventListener('click', () => {
+    const kort = document.getElementById('lessonKort').value;
+    const day = parseInt(document.getElementById('lessonDay').value);
+    const hour = parseInt(document.getElementById('lessonTime').value);
+
+    if (reservations[`kort${kort}`][day][hour - 8] === 0) {
+      reservations[`kort${kort}`][day][hour - 8] = 2;
+      saveReservations();
+      alert('Ders saati eklendi');
+    } else {
+      alert('Bu saat dolu!');
+    }
+  });
+
+  document.getElementById('removeLesson').addEventListener('click', () => {
+    const kort = document.getElementById('removeLessonKort').value;
+    const day = parseInt(document.getElementById('removeLessonDay').value);
+    const hour = parseInt(document.getElementById('removeLessonTime').value);
+
+    if (reservations[`kort${kort}`][day][hour - 8] === 2) {
+      reservations[`kort${kort}`][day][hour - 8] = 0;
+      saveReservations();
+      alert('Ders saati silindi');
+    } else {
+      alert('Bu saat ders saati değil!');
+    }
+  });
+
+  // Haftalık sıfırlama
+  document.getElementById('resetWeek').addEventListener('click', () => {
+    if (confirm('Tüm rezervasyonlar sıfırlansın mı? (Ders saatleri korunacak)')) {
+      for (let kort of ['kort1', 'kort2']) {
+        for (let day = 0; day < 7; day++) {
+          for (let hour = 0; hour < 13; hour++) {
+            if (reservations[kort][day][hour] === 1) {
+              reservations[kort][day][hour] = 0;
+            }
+          }
+        }
+      }
+      saveReservations();
+      alert('Rezervasyonlar sıfırlandı');
+    }
+  });
+
+  // Giriş işlemleri
+  adminLoginBtn.addEventListener('click', () => {
+    loginModal.classList.remove('hidden');
+    document.getElementById('username').focus();
+  });
+
+  cancelLoginBtn.addEventListener('click', () => {
+    loginModal.classList.add('hidden');
+  });
+
+  confirmLoginBtn.addEventListener('click', () => {
+    const email = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value.trim();
+
+    auth.signInWithEmailAndPassword(email, password)
+      .then(() => {
+        loginModal.classList.add('hidden');
+        showScreen('admin');
+      })
+      .catch(error => alert("Giriş başarısız: " + error.message));
+  });
+
+  logoutBtn.addEventListener('click', () => {
+    auth.signOut();
+    showScreen('main');
+  });
+
+  // Oturum kontrolü
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      if (user.email === ADMIN_CREDENTIALS.email) {
+        showScreen('admin');
+      }
+    }
+  });
+
+  // Sayfa yüklendiğinde
+  document.addEventListener('DOMContentLoaded', () => {
+    // Saat seçeneklerini doldur
+    for (let hour = 8; hour <= 20; hour++) {
+      const option = `<option value="${hour}">${hour}:00</option>`;
+      document.getElementById('lessonTime').innerHTML += option;
+      document.getElementById('removeLessonTime').innerHTML += option;
+    }
+    
+    // Verileri yükle
+    loadReservations();
+    
+    // Buton eventleri
+    viewReservationsBtn.addEventListener('click', () => showScreen('reservations'));
+    backToMenuBtn.addEventListener('click', () => showScreen('main'));
+    backToReservationsBtn.addEventListener('click', () => showScreen('reservations'));
+    
+    // Varsayılan ekran
+    showScreen('main');
+  });
+</script>
+</body>
+</html>
